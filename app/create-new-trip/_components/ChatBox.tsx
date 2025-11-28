@@ -5,6 +5,8 @@ import axios from 'axios'
 import { Send, Loader } from 'lucide-react'
 import React, { useState } from 'react'
 import EmptyBoxState from './EmptyBoxState'
+import GroupSizeUi from './GroupSizeUi'
+import BudgetUi from './BudgetUi'
 
 type Messages={
   role:string,
@@ -44,11 +46,18 @@ function ChatBox() {
   const RenderGenerativeUi=(ui:string)=>{
     if(ui=='budget'){
       //Budget UI Component
+       return < BudgetUi GroupSizeUi onSelectedOption={(v:string)=>{setUserInput(v); onSend}} />
     } else if (ui=='groupSize'){
         //Group Size UI Component
-    }
-    return null
-  }
+        return <GroupSizeUi onSelectedOption={(v:string)=>{setUserInput(v); onSend}} />
+        else if (ui=='tripDuration'){
+          //Group Size UI Component
+          return <SelectDays onSelectedOption={(v:string)=>{setUserInput(v); onSend() }} />
+          else if (ui=='final'){
+            //Group size UI Component
+            return <FinalUi viewTrip={()=>console.log()} />
+            return null;
+          }
   return (
     <div className='h-[85vh] flex flex-col'>
       {messages?.length===0&&
