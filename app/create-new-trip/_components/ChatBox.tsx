@@ -3,10 +3,12 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import axios from 'axios'
 import { Send, Loader } from 'lucide-react'
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import EmptyBoxState from './EmptyBoxState'
 import GroupSizeUi from './GroupSizeUi'
 import BudgetUi from './BudgetUi'
+import SelectDaysUi from './SelectDaysUi'
+import FinalUi from './FinalUi'
 
 type Messages={
   role:string,
@@ -19,9 +21,10 @@ function ChatBox() {
   const [messages,setMessages]= useState<Messages[]>([]);
   const [userInput,setUserInput]=useState<string>();
   const [loading,setLoading]=useState(false);
+  const [isFinal, setIsFinal] = useState(false);
   const onSend = async()=>{
 
-    if(!userInput?.trim()) return;
+    //if(!userInput?.trim()) return;
     setLoading(true);
     setUserInput ('');
     const newMsg:Messages={
@@ -30,34 +33,52 @@ function ChatBox() {
     }
 
     setMessages((prev:Messages[])=>[...prev,newMsg]);
-    const result=await axios.post('/api/aimodel',{
-        messages:[...messages,newMsg]
-    }); 
 
-    setMessages((prev:Messages[])=>[...prev,{
+    const result=await axios.post('/api/aimodel',{
+      messages:[...messages,newMsg],
+    });
+
+    console.log("TRIP",result.data);
+
+    !isFinal && setMessages((prev:Messages[])=>[...prev,{
       role:'assistant',
       content:result?.data?.resp,
       ui:result?.data?.ui
     }]);
-    console.log(result.data);
+
     setLoading(false);
   }
 
   const RenderGenerativeUi=(ui:string)=>{
     if(ui=='budget'){
       //Budget UI Component
-       return < BudgetUi GroupSizeUi onSelectedOption={(v:string)=>{setUserInput(v); onSend}} />
+      return <BudgetUi onSelectedOption={(v:string)=>{setUserInput(v); onSend()}} />
     } else if (ui=='groupSize'){
-        //Group Size UI Component
-        return <GroupSizeUi onSelectedOption={(v:string)=>{setUserInput(v); onSend}} />
-        else if (ui=='tripDuration'){
-          //Group Size UI Component
-          return <SelectDays onSelectedOption={(v:string)=>{setUserInput(v); onSend() }} />
-          else if (ui=='final'){
-            //Group size UI Component
-            return <FinalUi viewTrip={()=>console.log()} />
-            return null;
-          }
+      //Group Size UI Component
+      return <GroupSizeUi onSelectedOption={(v:string)=>{setUserInput(v); onSend()}} />
+    } else if (ui=='tripDuration'){
+      //Trip Duration UI Component
+      return <SelectDaysUi onSelectedOption={(v:string)=>{setUserInput(v); onSend()}} />
+    } else if (ui=='final'){
+      //Final UI Component
+      return <FinalUi viewTrip={()=>console.log()} />
+    }
+    return null;
+  }
+  useEffect(() => {
+    const lastMsg=messages[messages.length-1];
+    if(lastMsg?.ui=='final'){
+      setIsFinal(true);
+      setUserInput('Ok,Great!')
+    }
+},[messages])
+
+  useEffect(() => {
+    if(isFinal && userInput) {
+      onSend();
+    }
+  }, [isFinal]);
+  
   return (
     <div className='h-[85vh] flex flex-col'>
       {messages?.length===0&&

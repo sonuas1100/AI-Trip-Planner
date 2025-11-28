@@ -1,54 +1,53 @@
 import { NextRequest, NextResponse } from "next/server";
-import OpenAI from 'openai';
 
-const openai = new OpenAI({
-  baseURL: 'https://openrouter.ai/api/v1',
-  apiKey: process.env.OPENROUTER_API_KEY,
-});
+// This route uses the OpenRouter API directly via fetch instead of the
+// `openai` npm package to avoid bundling issues in Next's server build.
+const PROMPT = `You are a Trip Planner Agent. Ask one relevant trip-related question at a time and wait for the user's answer before proceeding.
 
-const PROMPT=`You are an Trip Planner Agent. Your goal  is to help the user plan a trip by asking one relevant trip-related before asking at a time.
+Ask for details in this order: starting location, destination, group size, budget, trip duration, travel interests, special requirements.
 
-only ask questions about the following details in order, and wait for the user's answer the next:
+Respond conversationally. For each response include which UI component should be shown next from the set: budget, groupSize, tripDuration, final.
+When all details are collected, return a strict JSON object with schema: { resp: string, ui: string }.
+`;
 
-1. Starting location(source)
-2. Destination city or country
-3. Group size (Solo, Couple, Family, Friends)
-4. Budget (Low, Medium, High)
-5. Trip duration (number of days)
-6. Travel interests (e.g., adventure, sightseeing, cultural, food, nightlife, relaxation)
-7. Special requirements or preferences (if any)
-Do not risk multiple questions at once, and never ask irrelevant questions.
-If any answer is missing or unclear, politely ask the user to clarify before proceeding.
-Always maintain a conversational, interactive style while asking questions.
-Along eth response also send which ui component to display for generative UI for example 'budget/groupSize/tripDuration/final), where Final means AI generating 
-Once all required information is collected, generate and return a **strict JSON response only** (no explanations or extra text) with following json schema:
-{
-resp:'Text Resp'
-ui:'budget/groupSize/tripDuration/final)'
-}
-
-`
-
+const FINAL_PROMPT = `Generate a travel plan JSON including hotels and a day-by-day itinerary. Output must be valid JSON matching a sensible schema.`;
 
 export async function POST(req: NextRequest) {
-    const { messages } = await req.json();
+  try {
+    const { messages, isFinal } = await req.json();
+
+    const systemMessage = { role: 'system', content: isFinal ? FINAL_PROMPT : PROMPT };
+
+    const body = {
+      model: 'openai/gpt-4.1-mini',
+      messages: [systemMessage, ...messages],
+      response_format: { type: 'json_object' },
+    };
+
+    const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
+      },
+      body: JSON.stringify(body),
+    });
+
+    if (!res.ok) {
+      const text = await res.text();
+      return NextResponse.json({ error: text }, { status: res.status });
+    }
+
+    const data = await res.json();
+    const message = data?.choices?.[0]?.message;
+    const content = message?.content ?? '';
 
     try {
-      const completion = await openai.chat.completions.create({
-        model: 'openai/gpt-4.1-mini',
-        response_format: { type: 'json_object' },
-        messages: [
-          {
-            role: 'system',
-            content: PROMPT,
-          },
-          ...messages,
-        ],
-      });
-      console.log(completion.choices[0].message);
-      const message = completion.choices[0].message;
-      return NextResponse.json(JSON.parse(message.content ?? ''));
+      return NextResponse.json(JSON.parse(content));
     } catch (e) {
-      return NextResponse.json({ error: e });
+      return NextResponse.json({ resp: content, ui: null });
     }
+  } catch (e) {
+    return NextResponse.json({ error: String(e) }, { status: 500 });
   }
+}
