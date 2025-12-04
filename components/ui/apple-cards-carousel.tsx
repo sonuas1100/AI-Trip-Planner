@@ -1,12 +1,5 @@
 "use client";
-import React, {
-  useEffect,
-  useRef,
-  useState,
-  createContext,
-  useContext,
-  JSX,
-} from "react";
+import React, { useEffect, useRef, useState, createContext, useContext } from "react";
 import {
   IconArrowNarrowLeft,
   IconArrowNarrowRight,
@@ -14,11 +7,11 @@ import {
 } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
 import { AnimatePresence, motion } from "motion/react";
-import Image, { ImageProps } from "next/image";
+// Note: using a plain <img /> in BlurImage to avoid Next/Image layout complexities here
 import { useOutsideClick } from "@/hooks/use-outside-click";
 
 interface CarouselProps {
-  items: JSX.Element[];
+  items: React.ReactElement[];
   initialScroll?: number;
 }
 
@@ -259,7 +252,6 @@ export const Card = ({
         <BlurImage
           src={card.src}
           alt={card.title}
-          fill
           className="absolute inset-0 z-10 object-cover"
         />
       </motion.button>
@@ -267,15 +259,17 @@ export const Card = ({
   );
 };
 
-export const BlurImage = ({
-  height,
-  width,
-  src,
-  className,
-  alt,
-  ...rest
-}: ImageProps) => {
+type BlurImageProps = React.ImgHTMLAttributes<HTMLImageElement> & { src?: string };
+
+export const BlurImage = (props: BlurImageProps) => {
+  const { src, className, alt, width, height, onLoad, ...rest } = props;
   const [isLoading, setLoading] = useState(true);
+
+  const handleLoad: React.ReactEventHandler<HTMLImageElement> = (e) => {
+    setLoading(false);
+    if (onLoad) onLoad(e as any);
+  };
+
   return (
     <img
       className={cn(
@@ -283,14 +277,13 @@ export const BlurImage = ({
         isLoading ? "blur-sm" : "blur-0",
         className,
       )}
-      onLoad={() => setLoading(false)}
-      src={src as string}
-      width={width}
-      height={height}
+      onLoad={handleLoad}
+      src={src}
+      width={width as any}
+      height={height as any}
       loading="lazy"
       decoding="async"
-      blurDataURL={typeof src === "string" ? src : undefined}
-      alt={alt ? alt : "Background of a beautiful view"}
+      alt={alt ?? "Background of a beautiful view"}
       {...rest}
     />
   );

@@ -2,13 +2,17 @@
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import axios from 'axios'
-import { Send, Loader } from 'lucide-react'
+import { Loader,Send } from 'lucide-react'
 import React, { useState, useEffect } from 'react'
 import EmptyBoxState from './EmptyBoxState'
 import GroupSizeUi from './GroupSizeUi'
 import BudgetUi from './BudgetUi'
 import SelectDaysUi from './SelectDaysUi'
 import FinalUi from './FinalUi'
+import { useMutation } from 'convex/react'
+import { api} from '@/convex/_generated/api'
+import{ useUserDetail} from '@/app/provider'
+import { v4 as uuidv4 } from 'uuid';
 
 type Messages={
   role:string,
@@ -16,38 +20,74 @@ type Messages={
   ui?:string,
 }
 
+export type TripInfo={
+  budget:string,
+  destination:string,
+  duration:string,
+  group_size:string,
+  origin:string,
+  hotels:any,
+  itinerary: any
+}
+
+
 function ChatBox() {
 
   const [messages,setMessages]= useState<Messages[]>([]);
-  const [userInput,setUserInput]=useState<string>();
+  const [userInput,setUserInput]=useState<string>('');
   const [loading,setLoading]=useState(false);
   const [isFinal, setIsFinal] = useState(false);
-  const onSend = async()=>{
-
-    //if(!userInput?.trim()) return;
+  const [tripDetail,setTripDetail]=useState<TripInfo>()
+  const SaveTripDetail=useMutation(api.tripDetail.CreateTripDetail)
+  const {userDetail,setUserDetail}=useUserDetail();
+  const onSend = async (overrideInput?: string) => {
+    const text = overrideInput ?? userInput ?? '';
+    if (!text?.trim()) return;
     setLoading(true);
-    setUserInput ('');
-    const newMsg:Messages={
-      role:'user',
-      content:userInput
+    // clear the input shown to user
+    setUserInput('');
+
+    const newMsg: Messages = {
+      role: 'user',
+      content: text,
+    };
+
+    const currentMsgs = [...messages, newMsg];
+    setMessages(currentMsgs);
+
+    try {
+      const result = await axios.post('/api/aimodel', {
+        messages: currentMsgs,
+      });
+
+      console.log('TRIP', result.data);
+
+      if (!isFinal) {
+        setMessages((prev: Messages[]) => [
+          ...prev,
+          {
+            role: 'assistant',
+            content: result?.data?.resp,
+            ui: result?.data?.ui,
+          },
+        ]);
+      }
+
+      if (isFinal) {
+        setTripDetail(result?.data?.trip_plan);
+        const tripId = uuidv4();
+        await SaveTripDetail({
+          tripDetail: result?.data?.trip_plan,
+          tripId: tripId,
+          uid: userDetail?._id,
+        });
+      }
+    } catch (err) {
+      console.error('Error sending message', err);
+    } finally {
+      setLoading(false);
     }
-
-    setMessages((prev:Messages[])=>[...prev,newMsg]);
-
-    const result=await axios.post('/api/aimodel',{
-      messages:[...messages,newMsg],
-    });
-
-    console.log("TRIP",result.data);
-
-    !isFinal && setMessages((prev:Messages[])=>[...prev,{
-      role:'assistant',
-      content:result?.data?.resp,
-      ui:result?.data?.ui
-    }]);
-
-    setLoading(false);
-  }
+  };
 
   const RenderGenerativeUi=(ui:string)=>{
     if(ui=='budget'){
@@ -61,23 +101,20 @@ function ChatBox() {
       return <SelectDaysUi onSelectedOption={(v:string)=>{setUserInput(v); onSend()}} />
     } else if (ui=='final'){
       //Final UI Component
-      return <FinalUi viewTrip={()=>console.log()} />
+      return <FinalUi viewTrip={()=>console.log()} 
+      disable={!tripDetail}
+        />
     }
     return null;
   }
   useEffect(() => {
     const lastMsg=messages[messages.length-1];
-    if(lastMsg?.ui=='final'){
+    if (lastMsg?.ui == 'final') {
       setIsFinal(true);
-      setUserInput('Ok,Great!')
+      // trigger the follow-up send immediately with the confirmation text
+      onSend('Ok,Great!');
     }
 },[messages])
-
-  useEffect(() => {
-    if(isFinal && userInput) {
-      onSend();
-    }
-  }, [isFinal]);
   
   return (
     <div className='h-[85vh] flex flex-col'>

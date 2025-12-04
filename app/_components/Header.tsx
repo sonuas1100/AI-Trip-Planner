@@ -4,7 +4,6 @@ import {SignInButton, useUser } from '@clerk/nextjs'
 import Image from 'next/image'
 import Link from 'next/link'
 import React from 'react'
-import InsertUserCommandButton from '@/components/ui/insert-user-command'
 
 const menuOptions=[
   {
@@ -40,18 +39,15 @@ function Header() {
         ))}
         </div>
       {/* Get Started Button   */}
-      <div className="flex items-center gap-4">
-        <InsertUserCommandButton />
-        {!user ? (
-          <SignInButton mode='modal'>
-            <Button>Get Started</Button>
-          </SignInButton>
-        ) : (
-          <Link href={'/create-trip'}>
-            <Button>Create New Trip</Button>
-          </Link>
-        )}
-      </div>
+      {!user ? (
+        <SignInButton mode='modal'>
+          <Button>Get Started</Button>
+        </SignInButton>
+      ) : (
+        <Link href={'/create-trip'}>
+          <Button>Create New Trip</Button>
+        </Link>
+      )}
     </div>
   )
 }
